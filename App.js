@@ -6,7 +6,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 // Put your Worker address here
-const API_URL = "https://YOUR-WORKER-ADDRESS.workers.dev";
+const API_URL = "https://ozone.administratorchannel.workers.dev/";
 const KEY = "ozone_chat_v1";
 
 export default function App() {
