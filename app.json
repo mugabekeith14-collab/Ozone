@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "Ozone",
+    "slug": "ozone",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "com.keithmusz.ozone"
+    }
+  }
+}
