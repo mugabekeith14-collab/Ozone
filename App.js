@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, FlatList,
-  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator,
+  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator, Animated,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Speech from "expo-speech";
@@ -17,6 +17,19 @@ import {
 const API_URL = "https://ozone.administratorchannel.workers.dev";
 const KEY = "ozone_chat_v1";
 const MAX_CHARS = 12000;
+
+const C = {
+  bg: "#07070d",
+  card: "#14141f",
+  card2: "#1d1d2e",
+  violet: "#8b5cf6",
+  pink: "#ec4899",
+  cyan: "#22d3ee",
+  green: "#34d399",
+  red: "#f43f5e",
+  text: "#f5f5ff",
+  muted: "#8b8ba7",
+};
 
 function fixUtf8(s) {
   try {
@@ -40,6 +53,22 @@ export default function App() {
   const callRef = useRef(false);
   const busyRef = useRef(false);
   const saveTimer = useRef(null);
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  useEffect(() => {
+    if (!callOn) {
+      pulse.setValue(1);
+      return;
+    }
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1.3, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: true }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [callOn]);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((v) => {
@@ -192,7 +221,7 @@ export default function App() {
     }
   }
 
-  // ---------- voice call ----------
+  // ---------- voice call (lives inside the chat) ----------
   function listen() {
     if (!callRef.current) return;
     setStatus("Listening...");
@@ -254,61 +283,80 @@ export default function App() {
     return (
       <View style={{
         alignSelf: mine ? "flex-end" : "flex-start",
-        backgroundColor: mine ? "#2f6fed" : "#1e2230",
-        padding: 12, borderRadius: 16, marginVertical: 4, maxWidth: "85%",
+        backgroundColor: mine ? C.violet : C.card,
+        borderLeftWidth: mine ? 0 : 3,
+        borderLeftColor: C.cyan,
+        paddingVertical: 12, paddingHorizontal: 14,
+        borderRadius: 18,
+        borderBottomRightRadius: mine ? 4 : 18,
+        borderBottomLeftRadius: mine ? 18 : 4,
+        marginVertical: 5, maxWidth: "86%",
       }}>
-        <Text selectable style={{ color: "#fff", fontSize: 16, lineHeight: 22 }}>
+        <Text selectable style={{ color: C.text, fontSize: 16, lineHeight: 23 }}>
           {item.display || item.content}
         </Text>
       </View>
     );
   };
 
-  const chip = (label, onClear) => (
+  const chip = (label, color, onClear) => (
     <View style={{
-      flexDirection: "row", alignItems: "center", backgroundColor: "#1e2230",
-      marginHorizontal: 10, marginBottom: 4, padding: 10, borderRadius: 12,
+      flexDirection: "row", alignItems: "center", backgroundColor: C.card2,
+      borderWidth: 1, borderColor: color,
+      marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 14,
     }}>
-      <Text style={{ flex: 1, color: "#fff" }} numberOfLines={1}>{label}</Text>
+      <Text style={{ flex: 1, color: C.text }} numberOfLines={1}>{label}</Text>
       <TouchableOpacity onPress={onClear}>
-        <Text style={{ color: "#e5484d", fontWeight: "700", paddingLeft: 12 }}>X</Text>
+        <Text style={{ color: C.red, fontWeight: "800", paddingLeft: 12 }}>X</Text>
       </TouchableOpacity>
     </View>
   );
 
   const roundBtn = {
-    backgroundColor: "#1e2230", borderRadius: 20, marginRight: 8,
-    paddingHorizontal: 14, paddingVertical: 10,
+    backgroundColor: C.card2, borderRadius: 22, marginRight: 8,
+    width: 44, height: 44, alignItems: "center", justifyContent: "center",
   };
 
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: "#0e1117" }}
+      style={{ flex: 1, backgroundColor: C.bg }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <StatusBar barStyle="light-content" />
+
+      {/* header */}
       <View style={{
         paddingTop: 48, paddingBottom: 12, paddingHorizontal: 16,
         flexDirection: "row", alignItems: "center",
-        borderBottomWidth: 1, borderBottomColor: "#1e2230",
+        borderBottomWidth: 2, borderBottomColor: C.violet,
       }}>
-        <Text style={{ flex: 1, color: "#fff", fontSize: 22, fontWeight: "700" }}>Ozone</Text>
-        <TouchableOpacity onPress={startCall} style={{ marginRight: 20 }}>
-          <Text style={{ color: "#3ddc84", fontWeight: "700" }}>Call</Text>
-        </TouchableOpacity>
+        <View style={{
+          width: 38, height: 38, borderRadius: 19, backgroundColor: C.violet,
+          borderWidth: 2, borderColor: C.cyan,
+          alignItems: "center", justifyContent: "center", marginRight: 10,
+        }}>
+          <Text style={{ color: "#fff", fontWeight: "900", fontSize: 14 }}>O3</Text>
+        </View>
+        <Text style={{ flex: 1, color: C.text, fontSize: 24, fontWeight: "900", letterSpacing: 0.5 }}>
+          Ozone
+        </Text>
         <TouchableOpacity
           onPress={() => setMode(mode === "high" ? "low" : "high")}
-          style={{ marginRight: 20 }}
+          style={{
+            backgroundColor: mode === "high" ? C.pink : C.card2,
+            paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14, marginRight: 10,
+          }}
         >
-          <Text style={{ color: "#2f6fed", fontWeight: "700" }}>
-            {mode === "high" ? "High" : "Low"}
+          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}>
+            {mode === "high" ? "HIGH" : "LOW"}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={() => setMessages([])}>
-          <Text style={{ color: "#8a93a6" }}>New chat</Text>
+          <Text style={{ color: C.muted, fontWeight: "600" }}>New</Text>
         </TouchableOpacity>
       </View>
 
+      {/* chat */}
       <FlatList
         ref={listRef}
         data={messages}
@@ -316,69 +364,91 @@ export default function App() {
         keyExtractor={(_, i) => String(i)}
         contentContainerStyle={{ padding: 12 }}
         ListEmptyComponent={
-          <Text style={{ color: "#8a93a6", textAlign: "center", marginTop: 80, fontSize: 16 }}>
-            Hi, I'm Ozone. Ask me anything.
-          </Text>
+          <View style={{ alignItems: "center", marginTop: 70 }}>
+            <View style={{
+              width: 90, height: 90, borderRadius: 45, backgroundColor: C.violet,
+              borderWidth: 3, borderColor: C.cyan,
+              alignItems: "center", justifyContent: "center",
+            }}>
+              <Text style={{ color: "#fff", fontSize: 30, fontWeight: "900" }}>O3</Text>
+            </View>
+            <Text style={{ color: C.text, fontSize: 22, fontWeight: "800", marginTop: 18 }}>
+              Hi, I'm Ozone.
+            </Text>
+            <Text style={{ color: C.muted, fontSize: 16, marginTop: 6 }}>
+              Ask me anything.
+            </Text>
+          </View>
         }
       />
 
-      {loading && <ActivityIndicator color="#2f6fed" style={{ marginBottom: 6 }} />}
+      {loading && <ActivityIndicator color={C.cyan} style={{ marginBottom: 6 }} />}
 
-      {file && chip("📎 " + file.name, () => setFile(null))}
-      {photo && chip("🖼 Photo ready", () => setPhoto(null))}
+      {file && chip("📎 " + file.name, C.cyan, () => setFile(null))}
+      {photo && chip("🖼 Photo ready", C.pink, () => setPhoto(null))}
 
-      <View style={{ flexDirection: "row", padding: 10, paddingBottom: 24, alignItems: "flex-end" }}>
+      {/* call bar, inside the chat */}
+      {callOn && (
+        <View style={{
+          flexDirection: "row", alignItems: "center", backgroundColor: C.card2,
+          marginHorizontal: 12, marginBottom: 8, padding: 10, borderRadius: 22,
+          borderWidth: 1, borderColor: C.green,
+        }}>
+          <Animated.View style={{
+            width: 36, height: 36, borderRadius: 18, backgroundColor: C.green,
+            transform: [{ scale: pulse }], marginRight: 14, marginLeft: 4,
+          }} />
+          <Text style={{ flex: 1, color: C.text, fontWeight: "700", fontSize: 16 }}>
+            {status || "On call"}
+          </Text>
+          <TouchableOpacity
+            onPress={endCall}
+            style={{
+              backgroundColor: C.red, borderRadius: 18,
+              paddingHorizontal: 18, paddingVertical: 10,
+            }}
+          >
+            <Text style={{ color: "#fff", fontWeight: "800" }}>End</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
+      {/* input row */}
+      <View style={{ flexDirection: "row", padding: 10, paddingBottom: 22, alignItems: "flex-end" }}>
         <TouchableOpacity onPress={pickFile} style={roundBtn}>
-          <Text style={{ color: "#fff", fontSize: 22 }}>+</Text>
+          <Text style={{ color: C.cyan, fontSize: 24, fontWeight: "700" }}>+</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={pickPhoto} style={roundBtn}>
-          <Text style={{ fontSize: 20 }}>🖼</Text>
+          <Text style={{ fontSize: 19 }}>🖼</Text>
         </TouchableOpacity>
+        {!callOn && (
+          <TouchableOpacity onPress={startCall} style={[roundBtn, { backgroundColor: C.green }]}>
+            <Text style={{ fontSize: 19 }}>🎙</Text>
+          </TouchableOpacity>
+        )}
         <TextInput
           value={text}
           onChangeText={setText}
           placeholder="Message Ozone"
-          placeholderTextColor="#6b7385"
+          placeholderTextColor={C.muted}
           multiline
           style={{
-            flex: 1, backgroundColor: "#1e2230", color: "#fff", borderRadius: 20,
+            flex: 1, backgroundColor: C.card, color: C.text, borderRadius: 22,
+            borderWidth: 1, borderColor: C.card2,
             paddingHorizontal: 16, paddingVertical: 10, maxHeight: 120, fontSize: 16,
+            marginLeft: callOn ? 0 : 0,
           }}
         />
         <TouchableOpacity
           onPress={send}
           style={{
-            backgroundColor: "#2f6fed", borderRadius: 20, marginLeft: 8,
-            paddingHorizontal: 18, paddingVertical: 12,
+            backgroundColor: C.pink, borderRadius: 22, marginLeft: 8,
+            paddingHorizontal: 18, height: 44, alignItems: "center", justifyContent: "center",
           }}
         >
-          <Text style={{ color: "#fff", fontWeight: "700" }}>Send</Text>
+          <Text style={{ color: "#fff", fontWeight: "800" }}>Send</Text>
         </TouchableOpacity>
       </View>
-
-      {callOn && (
-        <View style={{
-          position: "absolute", top: 0, left: 0, right: 0, bottom: 0,
-          backgroundColor: "#0e1117", alignItems: "center", justifyContent: "center",
-        }}>
-          <View style={{
-            width: 160, height: 160, borderRadius: 80, backgroundColor: "#2f6fed",
-            alignItems: "center", justifyContent: "center",
-          }}>
-            <Text style={{ color: "#fff", fontSize: 40, fontWeight: "700" }}>O3</Text>
-          </View>
-          <Text style={{ color: "#fff", fontSize: 20, marginTop: 28 }}>{status}</Text>
-          <TouchableOpacity
-            onPress={endCall}
-            style={{
-              backgroundColor: "#e5484d", borderRadius: 40, marginTop: 60,
-              paddingHorizontal: 40, paddingVertical: 16,
-            }}
-          >
-            <Text style={{ color: "#fff", fontWeight: "700", fontSize: 18 }}>End call</Text>
-          </TouchableOpacity>
-        </View>
-      )}
     </KeyboardAvoidingView>
   );
 }
