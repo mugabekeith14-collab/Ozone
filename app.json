@@ -6,6 +6,9 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "icon": "./icon.png",
+    "plugins": [
+      ["expo-build-properties", { "android": { "kotlinVersion": "1.9.25" } }]
+    ],
     "android": {
       "package": "com.keithmusz.ozone",
       "adaptiveIcon": {
