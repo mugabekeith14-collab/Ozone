@@ -5,8 +5,13 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
+    "icon": "./icon.png",
     "android": {
-      "package": "com.keithmusz.ozone"
+      "package": "com.keithmusz.ozone",
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#0e1117"
+      }
     }
   }
 }
