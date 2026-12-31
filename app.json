@@ -1,22 +1,28 @@
 {
-  "name": "ozone",
-  "version": "1.0.0",
-  "main": "node_modules/expo/AppEntry.js",
-  "scripts": {
-    "start": "expo start",
-    "android": "expo start --android"
-  },
-  "dependencies": {
-    "expo": "~52.0.0",
-    "expo-asset": "~11.0.0",
-    "expo-build-properties": "~0.13.0",
-    "expo-document-picker": "~13.0.0",
-    "expo-file-system": "~18.0.0",
-    "expo-speech": "~13.0.0",
-    "expo-speech-recognition": "^2.1.0",
-    "expo-status-bar": "~2.0.0",
-    "react": "18.3.1",
-    "react-native": "0.76.5",
-    "@react-native-async-storage/async-storage": "1.23.1"
+  "expo": {
+    "name": "Ozone",
+    "slug": "ozone",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "icon": "./icon.png",
+    "plugins": [
+      ["expo-build-properties", { "android": { "kotlinVersion": "1.9.25" } }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Ozone needs the microphone for voice calls.",
+          "speechRecognitionPermission": "Ozone needs speech recognition for voice calls."
+        }
+      ]
+    ],
+    "android": {
+      "package": "com.keithmusz.ozone",
+      "permissions": ["RECORD_AUDIO"],
+      "adaptiveIcon": {
+        "foregroundImage": "./icon.png",
+        "backgroundColor": "#0e1117"
+      }
+    }
   }
 }
