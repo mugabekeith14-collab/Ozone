@@ -5,7 +5,7 @@ import {
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
-// Put your Worker address here
+// PUT YOUR WORKER ADDRESS HERE
 const API_URL = "https://ozone.administratorchannel.workers.dev/";
 const KEY = "ozone_chat_v1";
 
@@ -13,6 +13,7 @@ export default function App() {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
+  const [mode, setMode] = useState("high");
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ export default function App() {
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: next }),
+        body: JSON.stringify({ messages: next, mode }),
       });
       const data = await res.json();
       setMessages([...next, { role: "assistant", content: data.reply || "No reply." }]);
@@ -43,10 +44,6 @@ export default function App() {
       setMessages([...next, { role: "assistant", content: "Connection problem. Try again." }]);
     }
     setLoading(false);
-  }
-
-  function clearChat() {
-    setMessages([]);
   }
 
   const renderItem = ({ item }) => {
@@ -57,7 +54,7 @@ export default function App() {
         backgroundColor: mine ? "#2f6fed" : "#1e2230",
         padding: 12, borderRadius: 16, marginVertical: 4, maxWidth: "85%",
       }}>
-        <Text style={{ color: "#fff", fontSize: 16, lineHeight: 22 }}>{item.content}</Text>
+        <Text selectable style={{ color: "#fff", fontSize: 16, lineHeight: 22 }}>{item.content}</Text>
       </View>
     );
   };
@@ -70,11 +67,19 @@ export default function App() {
       <StatusBar barStyle="light-content" />
       <View style={{
         paddingTop: 48, paddingBottom: 12, paddingHorizontal: 16,
-        flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+        flexDirection: "row", alignItems: "center",
         borderBottomWidth: 1, borderBottomColor: "#1e2230",
       }}>
-        <Text style={{ color: "#fff", fontSize: 22, fontWeight: "700" }}>Ozone</Text>
-        <TouchableOpacity onPress={clearChat}>
+        <Text style={{ flex: 1, color: "#fff", fontSize: 22, fontWeight: "700" }}>Ozone</Text>
+        <TouchableOpacity
+          onPress={() => setMode(mode === "high" ? "low" : "high")}
+          style={{ marginRight: 20 }}
+        >
+          <Text style={{ color: "#2f6fed", fontWeight: "700" }}>
+            {mode === "high" ? "High" : "Low"}
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => setMessages([])}>
           <Text style={{ color: "#8a93a6" }}>New chat</Text>
         </TouchableOpacity>
       </View>
