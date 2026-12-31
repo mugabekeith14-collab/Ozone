@@ -7,10 +7,18 @@
     "userInterfaceStyle": "dark",
     "icon": "./icon.png",
     "plugins": [
-      ["expo-build-properties", { "android": { "kotlinVersion": "1.9.25" } }]
+      ["expo-build-properties", { "android": { "kotlinVersion": "1.9.25" } }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Ozone needs the microphone for voice calls.",
+          "speechRecognitionPermission": "Ozone needs speech recognition for voice calls."
+        }
+      ]
     ],
     "android": {
       "package": "com.keithmusz.ozone",
+      "permissions": ["RECORD_AUDIO"],
       "adaptiveIcon": {
         "foregroundImage": "./icon.png",
         "backgroundColor": "#0e1117"
