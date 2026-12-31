@@ -7,6 +7,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Speech from "expo-speech";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system";
+import * as ImagePicker from "expo-image-picker";
+import { fetch as expoFetch } from "expo/fetch";
 import {
   ExpoSpeechRecognitionModule,
   useSpeechRecognitionEvent,
@@ -16,6 +18,14 @@ const API_URL = "https://ozone.administratorchannel.workers.dev";
 const KEY = "ozone_chat_v1";
 const MAX_CHARS = 12000;
 
+function fixUtf8(s) {
+  try {
+    return decodeURIComponent(escape(s));
+  } catch (e) {
+    return s;
+  }
+}
+
 export default function App() {
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState("");
@@ -24,10 +34,12 @@ export default function App() {
   const [callOn, setCallOn] = useState(false);
   const [status, setStatus] = useState("");
   const [file, setFile] = useState(null);
+  const [photo, setPhoto] = useState(null);
   const listRef = useRef(null);
   const messagesRef = useRef([]);
   const callRef = useRef(false);
   const busyRef = useRef(false);
+  const saveTimer = useRef(null);
 
   useEffect(() => {
     AsyncStorage.getItem(KEY).then((v) => {
@@ -41,31 +53,84 @@ export default function App() {
 
   useEffect(() => {
     messagesRef.current = messages;
-    AsyncStorage.setItem(KEY, JSON.stringify(messages));
-    setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 100);
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(
+      () => AsyncStorage.setItem(KEY, JSON.stringify(messages)),
+      500
+    );
+    setTimeout(() => listRef.current?.scrollToEnd({ animated: false }), 50);
   }, [messages]);
 
-  async function ask(content, display) {
+  async function ask(content, display, image, stream = true) {
     const userMsg = { role: "user", content };
     if (display) userMsg.display = display;
     const next = [...messagesRef.current, userMsg];
     messagesRef.current = next;
     setMessages(next);
     setLoading(true);
-    let reply;
+
+    const apiMessages = next.map((m, i) => {
+      if (image && i === next.length - 1) {
+        return {
+          role: m.role,
+          content: [
+            { type: "text", text: m.content },
+            { type: "image_url", image_url: { url: image } },
+          ],
+        };
+      }
+      return { role: m.role, content: m.content };
+    });
+    const body = JSON.stringify({ messages: apiMessages, mode, stream });
+    const headers = { "Content-Type": "application/json" };
+
+    let reply = "";
     try {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: next.map((m) => ({ role: m.role, content: m.content })),
-          mode,
-        }),
-      });
-      const data = await res.json();
-      reply = data.reply || "No reply.";
+      if (stream) {
+        const res = await expoFetch(API_URL, { method: "POST", headers, body });
+        const ct = res.headers.get("content-type") || "";
+        if (ct.includes("json")) {
+          const d = await res.json();
+          reply = d.reply || "No reply.";
+        } else {
+          const reader = res.body.getReader();
+          let raw = "";
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            for (let i = 0; i < value.length; i++) raw += String.fromCharCode(value[i]);
+            let idx;
+            while ((idx = raw.indexOf("\n")) >= 0) {
+              const line = raw.slice(0, idx).trim();
+              raw = raw.slice(idx + 1);
+              if (!line.startsWith("data:")) continue;
+              const d = line.slice(5).trim();
+              if (d === "[DONE]") continue;
+              try {
+                const j = JSON.parse(fixUtf8(d));
+                const piece =
+                  (typeof j.response === "string" ? j.response : "") ||
+                  j.choices?.[0]?.delta?.content ||
+                  "";
+                if (piece) {
+                  reply += piece;
+                  setLoading(false);
+                  const live = [...next, { role: "assistant", content: reply }];
+                  messagesRef.current = live;
+                  setMessages(live);
+                }
+              } catch (e) {}
+            }
+          }
+          if (!reply) reply = "No reply.";
+        }
+      } else {
+        const res = await fetch(API_URL, { method: "POST", headers, body });
+        const d = await res.json();
+        reply = d.reply || "No reply.";
+      }
     } catch (e) {
-      reply = "Connection problem. Try again.";
+      reply = reply || "Connection problem. Try again.";
     }
     const done = [...next, { role: "assistant", content: reply }];
     messagesRef.current = done;
@@ -90,11 +155,31 @@ export default function App() {
     }
   }
 
+  async function pickPhoto() {
+    try {
+      const r = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ["images"],
+        base64: true,
+        quality: 0.4,
+      });
+      if (r.canceled || !r.assets?.length) return;
+      const a = r.assets[0];
+      setPhoto({ data: "data:image/jpeg;base64," + a.base64 });
+    } catch (e) {
+      setPhoto(null);
+    }
+  }
+
   async function send() {
     const typed = text.trim();
-    if ((!typed && !file) || loading) return;
+    if ((!typed && !file && !photo) || loading) return;
     setText("");
-    if (file) {
+    if (photo) {
+      const p = photo;
+      setPhoto(null);
+      const q = typed || "Describe this photo.";
+      await ask(q, q + "\n\n🖼 photo", p.data);
+    } else if (file) {
       const f = file;
       setFile(null);
       const q = typed || "Please read this file and summarize it.";
@@ -117,7 +202,7 @@ export default function App() {
   async function handleHeard(t) {
     busyRef.current = true;
     setStatus("Thinking...");
-    const reply = await ask(t);
+    const reply = await ask(t, undefined, undefined, false);
     if (!callRef.current) return;
     setStatus("Speaking...");
     const clean = reply.replace(/[*#`_>]/g, "");
@@ -179,6 +264,23 @@ export default function App() {
     );
   };
 
+  const chip = (label, onClear) => (
+    <View style={{
+      flexDirection: "row", alignItems: "center", backgroundColor: "#1e2230",
+      marginHorizontal: 10, marginBottom: 4, padding: 10, borderRadius: 12,
+    }}>
+      <Text style={{ flex: 1, color: "#fff" }} numberOfLines={1}>{label}</Text>
+      <TouchableOpacity onPress={onClear}>
+        <Text style={{ color: "#e5484d", fontWeight: "700", paddingLeft: 12 }}>X</Text>
+      </TouchableOpacity>
+    </View>
+  );
+
+  const roundBtn = {
+    backgroundColor: "#1e2230", borderRadius: 20, marginRight: 8,
+    paddingHorizontal: 14, paddingVertical: 10,
+  };
+
   return (
     <KeyboardAvoidingView
       style={{ flex: 1, backgroundColor: "#0e1117" }}
@@ -222,27 +324,15 @@ export default function App() {
 
       {loading && <ActivityIndicator color="#2f6fed" style={{ marginBottom: 6 }} />}
 
-      {file && (
-        <View style={{
-          flexDirection: "row", alignItems: "center", backgroundColor: "#1e2230",
-          marginHorizontal: 10, padding: 10, borderRadius: 12,
-        }}>
-          <Text style={{ flex: 1, color: "#fff" }} numberOfLines={1}>📎 {file.name}</Text>
-          <TouchableOpacity onPress={() => setFile(null)}>
-            <Text style={{ color: "#e5484d", fontWeight: "700", paddingLeft: 12 }}>X</Text>
-          </TouchableOpacity>
-        </View>
-      )}
+      {file && chip("📎 " + file.name, () => setFile(null))}
+      {photo && chip("🖼 Photo ready", () => setPhoto(null))}
 
       <View style={{ flexDirection: "row", padding: 10, paddingBottom: 24, alignItems: "flex-end" }}>
-        <TouchableOpacity
-          onPress={pickFile}
-          style={{
-            backgroundColor: "#1e2230", borderRadius: 20, marginRight: 8,
-            paddingHorizontal: 16, paddingVertical: 10,
-          }}
-        >
+        <TouchableOpacity onPress={pickFile} style={roundBtn}>
           <Text style={{ color: "#fff", fontSize: 22 }}>+</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={pickPhoto} style={roundBtn}>
+          <Text style={{ fontSize: 20 }}>🖼</Text>
         </TouchableOpacity>
         <TextInput
           value={text}
