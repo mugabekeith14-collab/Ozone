@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, FlatList, ImageBackground, Alert,
+  View, TouchableOpacity, FlatList, Alert,
   KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator,
+  Text as RNText, TextInput as RNInput,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -12,9 +13,11 @@ import * as ImagePicker from "expo-image-picker";
 import { fetch as expoFetch } from "expo/fetch";
 import { ExpoSpeechRecognitionModule as Mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
 
+const Text = (p) => <RNText {...p} style={[{ fontFamily: "monospace" }, p.style]} />;
+const TextInput = (p) => <RNInput {...p} style={[{ fontFamily: "monospace" }, p.style]} />;
 const API = "https://ozone.administratorchannel.workers.dev";
 const KEY = "ozone_chat_v1";
-const BLUE = "#0a84ff", CYAN = "#29b6ff", PANEL = "rgba(3,6,14,0.93)";
+const BLUE = "#fff", CYAN = "#fff", PANEL = "#000";
 const glow = { borderWidth: 1.5, borderColor: BLUE, backgroundColor: PANEL, elevation: 6, shadowColor: BLUE };
 const center = { alignItems: "center", justifyContent: "center" };
 const row = { flexDirection: "row", alignItems: "center" };
@@ -22,17 +25,15 @@ const now = () => new Date().toTimeString().slice(0, 5);
 const utf8 = (s) => { try { return decodeURIComponent(escape(s)); } catch { return s; } };
 
 const Logo = ({ size }) => (
-  <View style={[glow, center, { width: size, height: size, borderRadius: size / 2, borderWidth: 2 }]}>
-    <View style={{ position: "absolute", width: size * 0.82, height: size * 0.34, borderRadius: size,
-      borderTopWidth: 3, borderBottomWidth: 3, borderColor: CYAN, transform: [{ rotate: "-35deg" }] }} />
-    <Text style={{ color: "#fff", fontSize: size * 0.56, fontWeight: "900", fontStyle: "italic" }}>O</Text>
+  <View style={[glow, center, { width: size, height: size, borderRadius: 0, borderWidth: 2 }]}>
+    <Text style={{ color: "#fff", fontSize: size * 0.56, fontWeight: "900", }}>O</Text>
   </View>
 );
 
 const Round = ({ icon, onPress, color, fill }) => (
   <TouchableOpacity onPress={onPress} style={[glow, center,
-    { width: 42, height: 42, borderRadius: 21, marginRight: 6 }, fill && { backgroundColor: fill }]}>
-    <Ionicons name={icon} size={22} color={color || "#fff"} />
+    { width: 42, height: 42, borderRadius: 0, marginRight: 6 }, fill && { backgroundColor: fill }]}>
+    <Ionicons name={icon} size={22} color={fill ? "#000" : color || "#fff"} />
   </TouchableOpacity>
 );
 
@@ -47,6 +48,7 @@ export default function App() {
   const msgs = useRef([]);
   const onCall = useRef(false);
   const busy = useRef(false);
+  const atEnd = useRef(true);
 
   const update = (m) => { msgs.current = m; setMessages(m); };
 
@@ -61,6 +63,7 @@ export default function App() {
 
   async function ask(content, display, image, stream = true) {
     const next = [...msgs.current, { role: "user", content, display, t: now() }];
+    atEnd.current = true;
     update(next);
     setLoading(true);
     const api = next.map((m, i) => ({
@@ -192,18 +195,18 @@ export default function App() {
     return (
       <View style={{ flexDirection: mine ? "row-reverse" : "row", marginVertical: 7 }}>
         {mine ? (
-          <View style={[glow, center, { width: 36, height: 36, borderRadius: 18, marginLeft: 8 }]}>
+          <View style={[glow, center, { width: 36, height: 36, borderRadius: 0, marginLeft: 8 }]}>
             <Ionicons name="person" size={18} color="#fff" />
           </View>
         ) : (
           <View style={{ marginRight: 8 }}><Logo size={42} /></View>
         )}
-        <View style={[glow, { maxWidth: "78%", padding: 12, borderRadius: 18 },
-          mine && { backgroundColor: "rgba(4,30,70,0.95)", borderBottomRightRadius: 3 }]}>
+        <View style={[glow, { maxWidth: "78%", padding: 12, borderRadius: 0},
+          mine && { backgroundColor: "#000", borderBottomRightRadius: 0}]}>
           <Text selectable style={{ color: "#fff", fontSize: 16, lineHeight: 23 }}>
             {item.display || item.content}
           </Text>
-          <Text style={{ color: "#b8c4d6", fontSize: 11, alignSelf: "flex-end", marginTop: 4 }}>
+          <Text style={{ color: "#fff", fontSize: 11, alignSelf: "flex-end", marginTop: 4 }}>
             {item.t} {mine && <Ionicons name="checkmark-done" size={13} color={CYAN} />}
           </Text>
         </View>
@@ -216,38 +219,42 @@ export default function App() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <StatusBar barStyle="light-content" />
       <View style={[row, { paddingTop: 44, paddingBottom: 10, paddingHorizontal: 12,
-        borderBottomWidth: 3, borderColor: BLUE, borderBottomLeftRadius: 24, borderBottomRightRadius: 24 }]}>
+        borderBottomWidth: 3, borderColor: BLUE, borderBottomLeftRadius: 0, borderBottomRightRadius: 0}]}>
         <TouchableOpacity onPress={menu}><Ionicons name="menu" size={30} color="#fff" /></TouchableOpacity>
         <View style={{ marginHorizontal: 8 }}><Logo size={46} /></View>
-        <Text style={{ flex: 1, color: "#fff", fontSize: 27, fontWeight: "900", fontStyle: "italic" }}>
-          Oz<Text style={{ color: BLUE }}>one</Text>
+        <Text style={{ flex: 1, color: "#fff", fontSize: 27, fontWeight: "900", }}>
+          OZONE_
         </Text>
         <TouchableOpacity onPress={flip} style={[glow, row,
-          { borderRadius: 18, paddingHorizontal: 10, paddingVertical: 6, marginRight: 10 }]}>
+          { borderRadius: 0, paddingHorizontal: 10, paddingVertical: 6, marginRight: 10 }]}>
           <Ionicons name="flash" size={14} color={CYAN} />
           <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}> {mode.toUpperCase()}</Text>
         </TouchableOpacity>
         <TouchableOpacity onPress={menu}><Ionicons name="settings-sharp" size={25} color="#fff" /></TouchableOpacity>
       </View>
 
-      <ImageBackground source={require("./bg.jpg")} style={{ flex: 1 }} resizeMode="cover">
+      <View style={{ flex: 1 }}>
         <FlatList ref={list} data={messages} renderItem={renderItem}
           keyExtractor={(_, i) => String(i)} contentContainerStyle={{ padding: 10 }}
-          onContentSizeChange={() => list.current?.scrollToEnd({ animated: false })} />
+          scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
+          onScroll={({ nativeEvent: n }) => {
+            atEnd.current = n.contentSize.height - n.contentOffset.y - n.layoutMeasurement.height < 80;
+          }}
+          onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })} />
         {loading && <ActivityIndicator color={CYAN} />}
-        <View style={{ flexDirection: "row", padding: 8 }}>
+        {!messages.length && <View style={{ flexDirection: "row", padding: 8 }}>
           {cards.map(([icon, label, onPress]) => (
             <TouchableOpacity key={icon} onPress={onPress}
-              style={[glow, center, { flex: 1, marginHorizontal: 4, paddingVertical: 10, borderRadius: 18 }]}>
+              style={[glow, center, { flex: 1, marginHorizontal: 4, paddingVertical: 10, borderRadius: 0}]}>
               <Ionicons name={icon} size={26} color={CYAN} />
               <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "center" }}>{label}</Text>
             </TouchableOpacity>
           ))}
-        </View>
-      </ImageBackground>
+        </View>}
+      </View>
 
       {!!call && (
-        <Text style={{ color: "#3dff7a", textAlign: "center", padding: 6, fontWeight: "700" }}>
+        <Text style={{ color: "#fff", textAlign: "center", padding: 6, fontWeight: "700" }}>
           ● {call} (tap the red button to end)
         </Text>
       )}
@@ -257,19 +264,17 @@ export default function App() {
         </TouchableOpacity>
       )}
 
-      <View style={[glow, row, { margin: 8, padding: 6, borderRadius: 32, borderColor: "#5c6678" }]}>
+      <View style={[glow, row, { margin: 8, padding: 6, borderRadius: 0, borderColor: "#fff" }]}>
         <Round icon="add" onPress={pickFile} />
         <Round icon="image-outline" onPress={pickPhoto} />
-        <Round icon={call ? "call" : "mic"} fill={call ? "#e5233d" : undefined} onPress={toggleCall} />
+        <Round icon={call ? "call" : "mic"} fill={call ? "#fff" : undefined} onPress={toggleCall} />
         <TextInput value={text} onChangeText={setText} multiline
-          placeholder="Message Ozone..." placeholderTextColor="#8a93a6" selectionColor={CYAN}
-          style={[glow, { flex: 1, color: "#fff", borderRadius: 22, paddingHorizontal: 12,
+          placeholder="C:\\> type here" placeholderTextColor="#888" selectionColor={CYAN}
+          style={[glow, { flex: 1, color: "#fff", borderRadius: 0, paddingHorizontal: 12,
             paddingVertical: 8, maxHeight: 100, fontSize: 15, marginRight: 6 }]} />
         <Round icon="send" fill={BLUE} onPress={send} />
       </View>
-      <Text style={{ color: "#aeb8ca", textAlign: "center", letterSpacing: 4, fontSize: 10, paddingBottom: 18 }}>
-        DREAM • BUILD • INNOVATE
-      </Text>
+      <View style={{ height: 14 }} />
     </KeyboardAvoidingView>
   );
 }
