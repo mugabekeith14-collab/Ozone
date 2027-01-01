@@ -182,7 +182,7 @@ export default function App() {
 
   const cards = [
     ["code-slash", "Code\nHelp", () => setText("Help me with this code: ")],
-    ["globe-outline", "Browse\nthe Web", () => Alert.alert("Coming next", "Web search isn't added yet.")],
+    ["globe-outline", "Browse\nthe Web", () => setText("Search: ")],
     ["bulb-outline", "Get\nIdeas", () => setText("Give me ideas for ")],
     ["rocket-outline", "Explore\nMore", () => ask("What are some things you can help me with?")],
   ];
