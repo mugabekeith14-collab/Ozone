@@ -269,7 +269,7 @@ export default function App() {
         <Round icon="image-outline" onPress={pickPhoto} />
         <Round icon={call ? "call" : "mic"} fill={call ? "#fff" : undefined} onPress={toggleCall} />
         <TextInput value={text} onChangeText={setText} multiline
-          placeholder="C:\\> type here" placeholderTextColor="#888" selectionColor={CYAN}
+          placeholder={"C:\\> type"} placeholderTextColor="#888" selectionColor={CYAN}
           style={[glow, { flex: 1, color: "#fff", borderRadius: 0, paddingHorizontal: 12,
             paddingVertical: 8, maxHeight: 100, fontSize: 15, marginRight: 6 }]} />
         <Round icon="send" fill={BLUE} onPress={send} />
