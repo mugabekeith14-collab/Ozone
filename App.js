@@ -1,9 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
-import {
-  View, TouchableOpacity, FlatList, Alert,
-  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator,
-  Text as RNText, TextInput as RNInput,
-} from "react-native";
+import { View, Text, TextInput, TouchableOpacity, FlatList, ScrollView, Modal, Alert,
+  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Speech from "expo-speech";
@@ -13,58 +10,81 @@ import * as ImagePicker from "expo-image-picker";
 import { fetch as expoFetch } from "expo/fetch";
 import { ExpoSpeechRecognitionModule as Mic, useSpeechRecognitionEvent } from "expo-speech-recognition";
 
-const Text = (p) => <RNText {...p} style={[{ fontFamily: "monospace" }, p.style]} />;
-const TextInput = (p) => <RNInput {...p} style={[{ fontFamily: "monospace" }, p.style]} />;
 const API = "https://ozone.administratorchannel.workers.dev";
-const KEY = "ozone_chat_v1";
-const BLUE = "#fff", CYAN = "#fff", PANEL = "#000";
-const glow = { borderWidth: 1.5, borderColor: BLUE, backgroundColor: PANEL, elevation: 6, shadowColor: BLUE };
-const center = { alignItems: "center", justifyContent: "center" };
+const DIM = "#8a8a8a", SOFT = "#161616";
+const mono = { fontFamily: "monospace", color: "#fff" };
 const row = { flexDirection: "row", alignItems: "center" };
-const now = () => new Date().toTimeString().slice(0, 5);
 const utf8 = (s) => { try { return decodeURIComponent(escape(s)); } catch { return s; } };
+const clean = (s) => s.replace(/\*\*|__|`|^#+\s*/gm, "");
 
-const Logo = ({ size }) => (
-  <View style={[glow, center, { width: size, height: size, borderRadius: 0, borderWidth: 2 }]}>
-    <Text style={{ color: "#fff", fontSize: size * 0.56, fontWeight: "900", }}>O</Text>
-  </View>
+const Icon = ({ name, onPress, size = 24, color = "#fff" }) => (
+  <TouchableOpacity onPress={onPress} style={{ padding: 8 }}>
+    <Ionicons name={name} size={size} color={color} />
+  </TouchableOpacity>
 );
 
-const Round = ({ icon, onPress, color, fill }) => (
-  <TouchableOpacity onPress={onPress} style={[glow, center,
-    { width: 42, height: 42, borderRadius: 0, marginRight: 6 }, fill && { backgroundColor: fill }]}>
-    <Ionicons name={icon} size={22} color={fill ? "#000" : color || "#fff"} />
+// Add new menu or settings lines with <Item />
+const Item = ({ icon, label, value, onPress, onLongPress }) => (
+  <TouchableOpacity onPress={onPress} onLongPress={onLongPress} style={[row, { paddingVertical: 14 }]}>
+    <Ionicons name={icon} size={20} color="#fff" />
+    <Text numberOfLines={1} style={{ flex: 1, color: "#fff", fontSize: 16, marginLeft: 14 }}>{label}</Text>
+    {value && <Text style={[mono, { color: DIM }]}>{value}</Text>}
   </TouchableOpacity>
 );
 
 export default function App() {
-  const [messages, setMessages] = useState([]);
+  const [chats, setChats] = useState([]);
+  const [current, setCurrent] = useState(() => String(Date.now()));
+  const [cfg, setCfg] = useState({ mode: "high", voice: true });
+  const [panel, setPanel] = useState("");
   const [text, setText] = useState("");
   const [loading, setLoading] = useState(false);
-  const [mode, setMode] = useState("high");
-  const [call, setCall] = useState("");
   const [attach, setAttach] = useState(null);
-  const list = useRef(null);
-  const msgs = useRef([]);
+  const [call, setCall] = useState("");
+  const [ready, setReady] = useState(false);
+  const chatsRef = useRef([]);
+  const idRef = useRef(current);
+  const cfgRef = useRef(cfg);
   const onCall = useRef(false);
   const busy = useRef(false);
   const atEnd = useRef(true);
+  const list = useRef(null);
+  cfgRef.current = cfg;
+  idRef.current = current;
+  const messages = chats.find((c) => c.id === current)?.msgs || [];
 
-  const update = (m) => { msgs.current = m; setMessages(m); };
+  const store = (all) => { chatsRef.current = all; setChats(all); };
+  const save = (id, msgs) => {
+    const title = (msgs[0].display || msgs[0].content).slice(0, 40);
+    const all = chatsRef.current;
+    store(all.some((c) => c.id === id)
+      ? all.map((c) => (c.id === id ? { ...c, msgs } : c))
+      : [{ id, title, msgs }, ...all]);
+  };
 
   useEffect(() => {
-    AsyncStorage.getItem(KEY).then((v) => v && update(JSON.parse(v)));
+    (async () => {
+      const [a, b, old] = await Promise.all(
+        ["ozone_chats_v2", "ozone_cfg", "ozone_chat_v1"].map((k) => AsyncStorage.getItem(k)));
+      if (a) store(JSON.parse(a));
+      else if (old && JSON.parse(old).length) store([{ id: "1", title: "Earlier chat", msgs: JSON.parse(old) }]);
+      if (b) setCfg(JSON.parse(b));
+      setReady(true);
+    })();
   }, []);
-
   useEffect(() => {
-    const t = setTimeout(() => AsyncStorage.setItem(KEY, JSON.stringify(messages)), 500);
+    if (!ready) return;
+    const t = setTimeout(() => AsyncStorage.setItem("ozone_chats_v2", JSON.stringify(chats)), 500);
     return () => clearTimeout(t);
-  }, [messages]);
+  }, [chats, ready]);
+  useEffect(() => { if (ready) AsyncStorage.setItem("ozone_cfg", JSON.stringify(cfg)); }, [cfg, ready]);
 
   async function ask(content, display, image, stream = true) {
-    const next = [...msgs.current, { role: "user", content, display, t: now() }];
+    const id = idRef.current;
+    const old = chatsRef.current.find((c) => c.id === id)?.msgs || [];
+    const next = [...old, { role: "user", content, display }];
     atEnd.current = true;
-    update(next);
+    save(id, next);
     setLoading(true);
     const api = next.map((m, i) => ({
       role: m.role,
@@ -72,12 +92,9 @@ export default function App() {
         ? [{ type: "text", text: m.content }, { type: "image_url", image_url: { url: image } }]
         : m.content,
     }));
-    const options = {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: api, mode, stream }),
-    };
-    const answer = (c) => update([...next, { role: "assistant", content: c, t: now() }]);
+    const options = { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ messages: api, mode: cfgRef.current.mode, stream }) };
+    const answer = (c) => save(id, [...next, { role: "assistant", content: c }]);
     let reply = "";
     try {
       const res = await (stream ? expoFetch : fetch)(API, options);
@@ -102,9 +119,7 @@ export default function App() {
           }
         }
       }
-    } catch {
-      reply = reply || "Connection problem. Try again.";
-    }
+    } catch { reply = reply || "Connection problem. Try again."; }
     reply = reply || "No reply.";
     answer(reply);
     setLoading(false);
@@ -115,19 +130,14 @@ export default function App() {
     try {
       const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
       if (r.canceled) return;
-      const a = r.assets[0];
-      const body = await FileSystem.readAsStringAsync(a.uri);
-      setAttach({ name: a.name, body: body.slice(0, 12000) });
-    } catch {
-      Alert.alert("Can't read that file", "Choose a text file.");
-    }
+      const body = await FileSystem.readAsStringAsync(r.assets[0].uri);
+      setAttach({ name: r.assets[0].name, body: body.slice(0, 12000) });
+    } catch { Alert.alert("Can't read that file", "Choose a text file."); }
   }
-
   async function pickPhoto() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], base64: true, quality: 0.4 });
     if (!r.canceled) setAttach({ name: "Photo", image: "data:image/jpeg;base64," + r.assets[0].base64 });
   }
-
   function send() {
     const typed = text.trim();
     if ((!typed && !attach) || loading) return;
@@ -136,18 +146,15 @@ export default function App() {
     setAttach(null);
     if (!a) return ask(typed);
     const q = typed || (a.image ? "Describe this photo." : "Summarize this file.");
-    const content = a.image ? q : q + "\n\n[File: " + a.name + "]\n" + a.body;
-    ask(content, q + "\n\n📎 " + a.name, a.image);
+    ask(a.image ? q : q + "\n\n[File: " + a.name + "]\n" + a.body, q + "\n\n📎 " + a.name, a.image);
   }
 
-  // voice call
   const listen = () => {
     if (!onCall.current) return;
     setCall("Listening...");
     Mic.start({ lang: "en-US" });
   };
   const resume = () => { busy.current = false; listen(); };
-
   useSpeechRecognitionEvent("result", async (e) => {
     const t = e.results?.[0]?.transcript;
     if (!onCall.current || busy.current || !e.isFinal || !t) return;
@@ -155,126 +162,106 @@ export default function App() {
     setCall("Thinking...");
     const reply = await ask(t, undefined, undefined, false);
     if (!onCall.current) return;
+    if (!cfgRef.current.voice) return resume();
     setCall("Speaking...");
-    Speech.speak(reply.replace(/[*#`_>]/g, ""), { onDone: resume, onError: resume });
+    Speech.speak(clean(reply), { onDone: resume, onError: resume });
   });
   useSpeechRecognitionEvent("end", () => {
     if (onCall.current && !busy.current) setTimeout(listen, 400);
   });
-
+  const endCall = () => { onCall.current = false; setCall(""); Speech.stop(); Mic.stop(); };
   async function toggleCall() {
-    if (onCall.current) {
-      onCall.current = false;
-      setCall("");
-      Speech.stop();
-      Mic.stop();
-      return;
-    }
+    if (onCall.current) return endCall();
     if (!(await Mic.requestPermissionsAsync()).granted) return;
     onCall.current = true;
     busy.current = false;
     listen();
   }
 
-  const flip = () => setMode(mode === "high" ? "low" : "high");
-  const menu = () => Alert.alert("Ozone", "What do you want to do?", [
-    { text: "Cancel" },
-    { text: "New chat", onPress: () => update([]) },
-    { text: mode === "high" ? "Use Low mode" : "Use High mode", onPress: flip },
-  ]);
-
-  const cards = [
-    ["code-slash", "Code\nHelp", () => setText("Help me with this code: ")],
-    ["globe-outline", "Browse\nthe Web", () => setText("Search: ")],
-    ["bulb-outline", "Get\nIdeas", () => setText("Give me ideas for ")],
-    ["rocket-outline", "Explore\nMore", () => ask("What are some things you can help me with?")],
-  ];
-
-  const renderItem = ({ item }) => {
-    const mine = item.role === "user";
-    return (
-      <View style={{ flexDirection: mine ? "row-reverse" : "row", marginVertical: 7 }}>
-        {mine ? (
-          <View style={[glow, center, { width: 36, height: 36, borderRadius: 0, marginLeft: 8 }]}>
-            <Ionicons name="person" size={18} color="#fff" />
-          </View>
-        ) : (
-          <View style={{ marginRight: 8 }}><Logo size={42} /></View>
-        )}
-        <View style={[glow, { maxWidth: "78%", padding: 12, borderRadius: 0},
-          mine && { backgroundColor: "#000", borderBottomRightRadius: 0}]}>
-          <Text selectable style={{ color: "#fff", fontSize: 16, lineHeight: 23 }}>
-            {item.display || item.content}
-          </Text>
-          <Text style={{ color: "#fff", fontSize: 11, alignSelf: "flex-end", marginTop: 4 }}>
-            {item.t} {mine && <Ionicons name="checkmark-done" size={13} color={CYAN} />}
-          </Text>
-        </View>
-      </View>
-    );
-  };
+  const open = (id) => { endCall(); atEnd.current = true; setCurrent(id); setPanel(""); };
+  const confirm = (title, yes) => Alert.alert(title, "", [
+    { text: "Cancel" }, { text: "Delete", style: "destructive", onPress: yes }]);
+  const remove = (id) => confirm("Delete this chat?", () => {
+    store(chatsRef.current.filter((c) => c.id !== id));
+    if (id === idRef.current) setCurrent(String(Date.now()));
+  });
+  const flip = () => setCfg({ ...cfg, mode: cfg.mode === "high" ? "low" : "high" });
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#000" }}
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: "#000", paddingTop: 40 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <StatusBar barStyle="light-content" />
-      <View style={[row, { paddingTop: 44, paddingBottom: 10, paddingHorizontal: 12,
-        borderBottomWidth: 3, borderColor: BLUE, borderBottomLeftRadius: 0, borderBottomRightRadius: 0}]}>
-        <TouchableOpacity onPress={menu}><Ionicons name="menu" size={30} color="#fff" /></TouchableOpacity>
-        <View style={{ marginHorizontal: 8 }}><Logo size={46} /></View>
-        <Text style={{ flex: 1, color: "#fff", fontSize: 27, fontWeight: "900", }}>
-          OZONE_
-        </Text>
-        <TouchableOpacity onPress={flip} style={[glow, row,
-          { borderRadius: 0, paddingHorizontal: 10, paddingVertical: 6, marginRight: 10 }]}>
-          <Ionicons name="flash" size={14} color={CYAN} />
-          <Text style={{ color: "#fff", fontWeight: "800", fontSize: 12 }}> {mode.toUpperCase()}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={menu}><Ionicons name="settings-sharp" size={25} color="#fff" /></TouchableOpacity>
+      <StatusBar barStyle="light-content" backgroundColor="#000" />
+      <View style={[row, { padding: 8 }]}>
+        <Icon name="menu" size={28} onPress={() => setPanel("menu")} />
+        <Text style={[mono, { flex: 1, fontSize: 24, fontWeight: "900", marginLeft: 8 }]}>OZONE_</Text>
+        <Icon name="create-outline" onPress={() => open(String(Date.now()))} />
+        <Icon name="settings-outline" onPress={() => setPanel("settings")} />
       </View>
 
-      <View style={{ flex: 1 }}>
-        <FlatList ref={list} data={messages} renderItem={renderItem}
-          keyExtractor={(_, i) => String(i)} contentContainerStyle={{ padding: 10 }}
-          scrollEventThrottle={16} keyboardShouldPersistTaps="handled"
-          onScroll={({ nativeEvent: n }) => {
-            atEnd.current = n.contentSize.height - n.contentOffset.y - n.layoutMeasurement.height < 80;
-          }}
-          onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })} />
-        {loading && <ActivityIndicator color={CYAN} />}
-        {!messages.length && <View style={{ flexDirection: "row", padding: 8 }}>
-          {cards.map(([icon, label, onPress]) => (
-            <TouchableOpacity key={icon} onPress={onPress}
-              style={[glow, center, { flex: 1, marginHorizontal: 4, paddingVertical: 10, borderRadius: 0}]}>
-              <Ionicons name={icon} size={26} color={CYAN} />
-              <Text style={{ color: "#fff", fontSize: 12, fontWeight: "700", textAlign: "center" }}>{label}</Text>
-            </TouchableOpacity>
-          ))}
-        </View>}
+      <FlatList ref={list} data={messages} keyExtractor={(_, i) => String(i)}
+        contentContainerStyle={{ padding: 18 }} scrollEventThrottle={16}
+        onScroll={({ nativeEvent: n }) => {
+          atEnd.current = n.contentSize.height - n.contentOffset.y - n.layoutMeasurement.height < 80;
+        }}
+        onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })}
+        ListEmptyComponent={<Text style={[mono, { color: DIM, marginTop: 60, textAlign: "center" }]}>
+          C:\&gt; How can I help?</Text>}
+        renderItem={({ item }) => {
+          const mine = item.role === "user";
+          return (
+            <Text selectable style={[{ color: "#fff", fontSize: 17, lineHeight: 27, marginBottom: 20 },
+              mine && { alignSelf: "flex-end", maxWidth: "85%", backgroundColor: SOFT,
+                borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 }]}>
+              {mine ? item.display || item.content : clean(item.content)}
+            </Text>
+          );
+        }} />
+      {loading && <ActivityIndicator color="#fff" />}
+      {!!call && <Text style={[mono, { textAlign: "center", padding: 6 }]}>● {call}</Text>}
+      {attach && <Text onPress={() => setAttach(null)} style={{ color: DIM, paddingHorizontal: 20 }}>
+        📎 {attach.name}   ✕</Text>}
+
+      <View style={[row, { margin: 10, marginBottom: 18, paddingHorizontal: 6, borderRadius: 28,
+        backgroundColor: SOFT }]}>
+        <Icon name="add" onPress={pickFile} />
+        <Icon name="image-outline" onPress={pickPhoto} />
+        <TextInput value={text} onChangeText={setText} multiline placeholder="Message Ozone"
+          placeholderTextColor={DIM}
+          style={{ flex: 1, color: "#fff", fontSize: 16, maxHeight: 110, paddingVertical: 12 }} />
+        <Icon name={call ? "stop-circle" : "mic-outline"} onPress={toggleCall} />
+        <Icon name="arrow-up-circle" size={34} onPress={send} />
       </View>
 
-      {!!call && (
-        <Text style={{ color: "#fff", textAlign: "center", padding: 6, fontWeight: "700" }}>
-          ● {call} (tap the red button to end)
-        </Text>
-      )}
-      {attach && (
-        <TouchableOpacity onPress={() => setAttach(null)} style={{ paddingHorizontal: 16, paddingTop: 6 }}>
-          <Text style={{ color: CYAN }}>📎 {attach.name}   ✕</Text>
-        </TouchableOpacity>
-      )}
-
-      <View style={[glow, row, { margin: 8, padding: 6, borderRadius: 0, borderColor: "#fff" }]}>
-        <Round icon="add" onPress={pickFile} />
-        <Round icon="image-outline" onPress={pickPhoto} />
-        <Round icon={call ? "call" : "mic"} fill={call ? "#fff" : undefined} onPress={toggleCall} />
-        <TextInput value={text} onChangeText={setText} multiline
-          placeholder={"C:\\> type"} placeholderTextColor="#888" selectionColor={CYAN}
-          style={[glow, { flex: 1, color: "#fff", borderRadius: 0, paddingHorizontal: 12,
-            paddingVertical: 8, maxHeight: 100, fontSize: 15, marginRight: 6 }]} />
-        <Round icon="send" fill={BLUE} onPress={send} />
-      </View>
-      <View style={{ height: 14 }} />
+      <Modal visible={!!panel} transparent animationType="fade" onRequestClose={() => setPanel("")}>
+        <View style={{ flex: 1, flexDirection: "row", backgroundColor: "rgba(0,0,0,0.6)" }}>
+          <View style={{ width: "82%", backgroundColor: "#0d0d0d", padding: 20, paddingTop: 48 }}>
+            <Text style={[mono, { fontSize: 20, marginBottom: 10 }]}>
+              {panel === "settings" ? "SETTINGS" : "OZONE_"}</Text>
+            {panel === "settings" ? (
+              <ScrollView>
+                <Item icon="flash-outline" label="Model power" value={cfg.mode.toUpperCase()} onPress={flip} />
+                <Item icon="volume-high-outline" label="Voice replies on calls" value={cfg.voice ? "ON" : "OFF"}
+                  onPress={() => setCfg({ ...cfg, voice: !cfg.voice })} />
+                <Item icon="trash-outline" label="Clear all chats"
+                  onPress={() => confirm("Delete all chats?", () => { store([]); open(String(Date.now())); })} />
+              </ScrollView>
+            ) : (
+              <>
+                <Item icon="add-circle-outline" label="New chat" onPress={() => open(String(Date.now()))} />
+                <Text style={[mono, { color: DIM, marginTop: 10 }]}>HISTORY (hold to delete)</Text>
+                <ScrollView style={{ flex: 1 }}>
+                  {chats.map((c) => (
+                    <Item key={c.id} icon={c.id === current ? "chatbubble" : "chatbubble-outline"}
+                      label={c.title} onPress={() => open(c.id)} onLongPress={() => remove(c.id)} />
+                  ))}
+                </ScrollView>
+                <Item icon="settings-outline" label="Settings" onPress={() => setPanel("settings")} />
+              </>
+            )}
+          </View>
+          <TouchableOpacity style={{ flex: 1 }} onPress={() => setPanel("")} />
+        </View>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
