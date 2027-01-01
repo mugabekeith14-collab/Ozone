@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { View, Text, TextInput, TouchableOpacity, FlatList, ScrollView, Modal, Alert,
-  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator } from "react-native";
+  KeyboardAvoidingView, Platform, StatusBar, ActivityIndicator, Clipboard, ToastAndroid } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Speech from "expo-speech";
@@ -209,11 +209,22 @@ export default function App() {
         renderItem={({ item }) => {
           const mine = item.role === "user";
           return (
-            <Text selectable style={[{ color: "#fff", fontSize: 17, lineHeight: 27, marginBottom: 20 },
+            <View style={{ marginBottom: 20 }}>
+            <Text selectable style={[{ color: "#fff", fontSize: 17, lineHeight: 27 },
               mine && { alignSelf: "flex-end", maxWidth: "85%", backgroundColor: SOFT,
                 borderRadius: 18, paddingHorizontal: 14, paddingVertical: 8 }]}>
               {mine ? item.display || item.content : clean(item.content)}
             </Text>
+            {!mine && (
+              <TouchableOpacity style={[row, { paddingTop: 6 }]} onPress={() => {
+                Clipboard.setString(clean(item.content));
+                ToastAndroid.show("Copied", ToastAndroid.SHORT);
+              }}>
+                <Ionicons name="copy-outline" size={16} color={DIM} />
+                <Text style={{ color: DIM, marginLeft: 6 }}>Copy</Text>
+              </TouchableOpacity>
+            )}
+            </View>
           );
         }} />
       {loading && <ActivityIndicator color="#fff" />}
